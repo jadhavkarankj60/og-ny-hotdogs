@@ -815,6 +815,15 @@
         const res = await fetch(`${GOOGLE_SCRIPT_URL}?action=list`, { method: 'GET' });
         const data = await res.json();
         if (data && Array.isArray(data.orders)) {
+  if (typeof data.clearedListAt === 'string' && data.clearedListAt) {
+    const remoteClear = new Date(data.clearedListAt).getTime();
+    const localClear = new Date(listClearedAt || 0).getTime();
+    if (!isNaN(remoteClear) && (isNaN(localClear) || remoteClear > localClear)) {
+      listClearedAt = data.clearedListAt;
+      try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
+    }
+  }
+  orders = data.orders.length === 0 ? [] : mergeOrdersWithLocal(data.orders);
           orders = data.orders.length === 0 ? [] : mergeOrdersWithLocal(data.orders);
           saveOrders();
           updatePendingBadge();
@@ -1676,6 +1685,9 @@
         `This hides the ${visible.length} order${visible.length === 1 ? '' : 's'} currently shown on this list. All order data stays saved for Analytics & CSV export. (To permanently wipe data, use Delete Analytics.)`,
         () => {
           listClearedAt = new Date().toISOString();
+try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
+pushCloudAction({ action: 'clearList', clearedAt: listClearedAt });
+updatePendingBadge();
           try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
           updatePendingBadge();
           renderOrders();
