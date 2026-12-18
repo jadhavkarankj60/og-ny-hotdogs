@@ -628,7 +628,6 @@
     // =========================================================================
     // STATE & LOCAL STORAGE
     // =========================================================================
-    // Paste your NEW v1.1 Google Apps Script Web App URL below (keeps v1.0 sheet completely separate)
     const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyGHes_LYAIW_XLAmfb7Se9D6OutkXQtIa82XvGgRWq3LIvL8tsJkjTkBBqdRzzgH3tWg/exec';
     const VENDOR_PIN = '1998';
     const STORAGE_KEY_ORDERS = 'ny_hotdogs_orders_v1_1';
@@ -779,11 +778,9 @@
 
     function mergeOrdersWithLocal(cloudOrders) {
       const byId = new Map();
-      // Start with cloud orders as source of truth
       (cloudOrders || []).forEach(o => {
         if (o && o.id) byId.set(o.id, o);
       });
-      // Keep any local orders that haven't been confirmed in the cloud yet
       (orders || []).forEach(local => {
         if (!local || !local.id) return;
         const remote = byId.get(local.id);
@@ -818,21 +815,11 @@
           if (typeof data.clearedListAt === 'string' && data.clearedListAt) {
             const remoteClear = new Date(data.clearedListAt).getTime();
             const localClear = new Date(listClearedAt || 0).getTime();
-            if (!isNaN(remoteClear) && (isNaN(localClear) || remoteClear > localClear)) {
+            if (!isNaN(remoteClear) && (isNaN(localClear) || remoteClear >= localClear)) {
               listClearedAt = data.clearedListAt;
               try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
             }
           }
-          orders = data.orders.length === 0 ? [] : mergeOrdersWithLocal(data.orders);
-  if (typeof data.clearedListAt === 'string' && data.clearedListAt) {
-    const remoteClear = new Date(data.clearedListAt).getTime();
-    const localClear = new Date(listClearedAt || 0).getTime();
-    if (!isNaN(remoteClear) && (isNaN(localClear) || remoteClear > localClear)) {
-      listClearedAt = data.clearedListAt;
-      try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
-    }
-  }
-  orders = data.orders.length === 0 ? [] : mergeOrdersWithLocal(data.orders);
           orders = data.orders.length === 0 ? [] : mergeOrdersWithLocal(data.orders);
           saveOrders();
           updatePendingBadge();
@@ -863,11 +850,9 @@
     let currentView = 'menu';
     let categoryFilter = 'all';
     let orderFilter = 'all';
-    let selectedVariants = {}; // { hotDogId: optionIndex }
-    // For standard hot dogs: { uid, itemId, name, category, diet, isOG:false, variantLabel, basePrice, sauces: { [sauceId]: qty } }
-    // For OG hot dogs:       { uid, itemId, name, category, diet, isOG:true,  variantLabel, basePrice:189, noSauces:bool, includedSauces: string[] (max 2), extraSauces: string[] (remaining up to 4 at ₹10 each) }
+    let selectedVariants = {};
     let cart = [];
-    let expandedSauceHotDogs = {}; // { uid: boolean }
+    let expandedSauceHotDogs = {};
     let orders = [];
     let pendingConfirmCallback = null;
     let uidCounter = 1;
@@ -1119,8 +1104,8 @@
           noSauces: false,
           ketchup: false,
           mustard: false,
-          includedSauces: [], // max 2 sauce IDs (₹0)
-          extraSauces: []     // remaining sauce IDs (+₹10 each)
+          includedSauces: [],
+          extraSauces: []
         });
       } else {
         cart.push({
@@ -1146,7 +1131,6 @@
       updateCartUI();
     }
 
-    // --- OG Hot Dog: Included up to 2 sauces (tick/checkbox) + No Sauces + Remaining 4 extra sauces (+₹10 each) ---
     function toggleOGNoSauces(uid) {
       const entry = cart.find(c => c.uid === uid && c.isOG);
       if (!entry) return;
@@ -1181,7 +1165,6 @@
           showToast(`Up to 2 sauces are included at ₹${entry.basePrice}. Add the rest below for +₹10 each.`, 'info');
           return;
         }
-        // If it was previously ticked as an extra sauce, move it into included
         entry.extraSauces = entry.extraSauces.filter(id => id !== sauceId);
         entry.includedSauces.push(sauceId);
       }
@@ -1191,7 +1174,7 @@
     function toggleOGExtraSauce(uid, sauceId) {
       const entry = cart.find(c => c.uid === uid && c.isOG);
       if (!entry) return;
-      if (entry.includedSauces.includes(sauceId)) return; // Already included
+      if (entry.includedSauces.includes(sauceId)) return;
       entry.noSauces = false;
 
       const idx = entry.extraSauces.indexOf(sauceId);
@@ -1203,7 +1186,6 @@
       updateCartUI();
     }
 
-    // --- Standard Hot Dogs: Add-on sauces qty +/- (+₹10 each) ---
     function changeHotDogSauce(uid, sauceId, delta) {
       const entry = cart.find(c => c.uid === uid && !c.isOG);
       if (!entry) return;
@@ -1344,7 +1326,6 @@
               const remainingSauces = ADDON_SAUCES.filter(s => !entry.includedSauces.includes(s.id));
               saucePickerHtml = `
                 <div class="mt-2.5 p-3 rounded-xl bg-[#fffbf2] border border-amber-200/80 space-y-3">
-                  <!-- Section 1: Up to 2 included sauces or No Sauces -->
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-[11px] font-bold uppercase tracking-wider text-stone-700">1. Choose up to 2 sauces (Included in ₹${entry.basePrice})<span class="block text-[10px] font-semibold normal-case tracking-normal text-stone-500 mt-0.5">Ketchup &amp; Mustard are included complimentarily</span></span>
@@ -1407,7 +1388,6 @@
                     </div>
                   </div>
 
-                  <!-- Section 2: Add remaining sauces at +₹10 each -->
                   <div class="pt-2 border-t border-amber-200/70 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-[11px] font-bold uppercase tracking-wider text-stone-700">2. Add extra sauces (+₹10 each)</span>
@@ -1450,7 +1430,6 @@
             }).filter(Boolean).join('');
 
             const availableSauces = ADDON_SAUCES.filter(sauce => {
-              // Exclude the sauce already named in the hot dog (except base Classics & OGs)
               if (entry.itemId === 'c1' || entry.itemId === 'v1' || entry.isOG) return true;
               const nameLower = (entry.name || '').toLowerCase();
               return !nameLower.includes(sauce.id);
@@ -1697,11 +1676,6 @@
           try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
           pushCloudAction({ action: 'clearList', clearedAt: listClearedAt });
           updatePendingBadge();
-try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
-pushCloudAction({ action: 'clearList', clearedAt: listClearedAt });
-updatePendingBadge();
-          try { localStorage.setItem(STORAGE_KEY_CLEARED_LIST_AT, listClearedAt); } catch (e) {}
-          updatePendingBadge();
           renderOrders();
           showToast('Order list cleared. Analytics data is preserved.', 'success');
         }
@@ -1843,7 +1817,6 @@ updatePendingBadge();
         return `
           <div class="bg-white border-2 ${cardBorder[order.status]} rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-3">
             <div class="space-y-3">
-              <!-- Card Header -->
               <div class="flex items-start justify-between gap-2">
                 <div>
                   <div class="flex items-center gap-2">
@@ -1855,14 +1828,12 @@ updatePendingBadge();
                 <span class="text-lg font-extrabold text-slate-900">₹${order.total}</span>
               </div>
 
-              <!-- Customer Info -->
               <div class="bg-[#fffbf2] border border-amber-200/70 rounded-xl p-3 text-xs space-y-1">
                 <p><span class="text-stone-500 font-medium">Customer:</span> <span class="font-bold text-stone-900">${escapeHtml(order.customerName)}</span></p>
                 <p><span class="text-stone-500 font-medium">Payment:</span> <span class="font-semibold text-stone-700">Settle in person</span></p>
                 ${order.note ? `<p class="text-amber-900 bg-amber-100/80 border border-amber-200 rounded-lg px-2 py-1 mt-1"><span class="font-bold">Notes:</span> ${escapeHtml(order.note)}</p>` : ''}
               </div>
 
-              <!-- Order Items -->
               <ul class="space-y-0.5">${itemsHtml}</ul>
             </div>
 
@@ -2023,7 +1994,6 @@ updatePendingBadge();
 
       const includeCancelled = !!document.getElementById('ana-include-cancelled')?.checked;
 
-      // Aggregate per-item & per-sauce stats
       const itemStats = {};
       PRIMARY_HOT_DOGS.forEach(item => {
         itemStats[item.name] = {
@@ -2065,7 +2035,6 @@ updatePendingBadge();
             if ((it.diet || '').toLowerCase() === 'veg') vegCount += qty;
             else chickenCount += qty;
 
-            // Track sauces
             if (it.isOG) {
               if (it.ketchup) sauceStats['Ketchup'] = (sauceStats['Ketchup'] || 0) + 1;
               if (it.mustard) sauceStats['Mustard'] = (sauceStats['Mustard'] || 0) + 1;
@@ -2084,7 +2053,6 @@ updatePendingBadge();
         });
       });
 
-      // Update KPI Cards
       document.getElementById('ana-fulfill-rate').textContent = `${fulfillRate}%`;
       document.getElementById('ana-fulfill-sub').textContent = `${fulfilledOrders.length} of ${totalOrders} orders fulfilled`;
       document.getElementById('ana-cancel-rate').textContent = `${cancelRate}%`;
@@ -2094,7 +2062,6 @@ updatePendingBadge();
       document.getElementById('ana-total-dogs').textContent = fulfilledDogs;
       document.getElementById('ana-lost-rev').textContent = `Cancelled value: ₹${cancelledValue}`;
 
-      // Status bars
       document.getElementById('bar-fulfilled').style.width = `${fulfillRate}%`;
       document.getElementById('bar-pending').style.width = `${pendingRate}%`;
       document.getElementById('bar-cancelled').style.width = `${cancelRate}%`;
@@ -2102,7 +2069,6 @@ updatePendingBadge();
       document.getElementById('ana-status-pending').textContent = `${pendingOrders.length} (${pendingRate}%)`;
       document.getElementById('ana-status-cancelled').textContent = `${cancelledOrders.length} (${cancelRate}%)`;
 
-      // Veg vs Chicken bars
       const activeDogsTotal = chickenCount + vegCount;
       const chickenPct = pct(chickenCount, activeDogsTotal);
       const vegPct = pct(vegCount, activeDogsTotal);
@@ -2111,7 +2077,6 @@ updatePendingBadge();
       document.getElementById('ana-cat-chicken').textContent = `${chickenCount} (${chickenPct}%)`;
       document.getElementById('ana-cat-veg').textContent = `${vegCount} (${vegPct}%)`;
 
-      // Items Table
       const rows = Object.values(itemStats).map(r => {
         const countedQty = includeCancelled ? (r.fulfilled + r.pending + r.cancelled) : (r.fulfilled + r.pending);
         return { ...r, countedQty };
@@ -2147,7 +2112,6 @@ updatePendingBadge();
         `;
       }).join('');
 
-      // Sauces Grid
       const saucesGrid = document.getElementById('ana-sauces-grid');
       const sauceEntries = Object.entries(sauceStats).sort((a, b) => b[1] - a[1]);
       const sauceTotal = sauceEntries.reduce((s, e) => s + e[1], 0);
